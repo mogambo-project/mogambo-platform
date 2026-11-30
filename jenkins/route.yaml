@@ -1,0 +1,26 @@
+# Exposes Jenkins through the SHARED mogambo Gateway (Envoy Gateway) — no separate ingress.
+# The route lives in the jenkins namespace and attaches cross-namespace to the Gateway in the
+# mogambo namespace (allowed because `jenkins` is in that Gateway's allowedRoutes selector —
+# see ../gateway/gateway.yaml). Backend is same-namespace (the chart's `jenkins` Service on 8080),
+# so no ReferenceGrant is needed.
+#
+# Reach it at:  http://jenkins.localtest.me:8090/
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: jenkins
+  namespace: jenkins
+spec:
+  parentRefs:
+    - name: mogambo
+      namespace: mogambo
+  hostnames:
+    - jenkins.localtest.me
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: jenkins
+          port: 8080

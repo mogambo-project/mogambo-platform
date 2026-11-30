@@ -1,0 +1,56 @@
+# Jenkins controller — Phase 1: a GitOps-managed controller, reachable in the browser. NO builds
+# yet (ephemeral BuildKit agents + the job set come in later phases). The Kubernetes agent cloud is
+# left at the chart default so Phase 3 can use it without re-shaping anything here.
+controller:
+  # --- footprint: lean — this is the only always-on cost on a 12GB cluster ---
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+  # --- exposure: ClusterIP; the browser reaches Jenkins through the shared gateway (route.yaml) ---
+  serviceType: ClusterIP
+  jenkinsUrl: "http://jenkins.localtest.me:8090/"   # correct links/redirects behind the gateway
+
+  # --- Phase 1 admin: the chart auto-generates a random password into the `jenkins` Secret.
+  #     Retrieve it to log in (see README). Replaced by a SOPS-backed credential in Phase 2. ---
+  admin:
+    username: "admin"    # password left unset → chart generates a random one into the `jenkins` Secret
+
+  # --- plugins: keep the chart's sensible defaults (kubernetes, workflow-aggregator, git,
+  #     configuration-as-code, ...) and ADD the two we know we'll need next, via additionalPlugins
+  #     so the defaults aren't replaced. ---
+  additionalPlugins:
+    - github
+    - credentials-binding
+
+  # --- JCasC: wired from day one. Phase 1 is just a banner declaring "managed by code"; Phase 2
+  #     fills in the jobs + credentials (and may externalise these into a jenkins/jcasc/ folder). ---
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      mogambo-welcome: |
+        jenkins:
+          systemMessage: >-
+            mogambo CI — installed in-cluster and managed by Argo CD + JCasC.
+            Do not configure by hand: edit jenkins/values.yaml in mogambo-platform and push.
+
+# --- persistence: keep build history + installed plugins across restarts ---
+persistence:
+  enabled: true
+  size: 8Gi
+
+# --- the Kubernetes agent cloud: enabled so builds (Phase 3+) spawn ephemeral pods. No custom pod
+#     templates yet — the BuildKit/helm/node template arrives in Phase 3/4. ---
+agent:
+  enabled: true
+
+# --- the chart creates the SA + Role/RoleBinding the Kubernetes plugin needs to manage agent pods
+#     in this namespace. We rely on that — no duplicate RBAC of our own. ---
+rbac:
+  create: true
+serviceAccount:
+  create: true

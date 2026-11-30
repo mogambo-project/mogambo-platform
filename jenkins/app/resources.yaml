@@ -1,0 +1,25 @@
+# Jenkins' own manifests: just the HTTPRoute. The chart already makes the controller, Service, PVC,
+# ServiceAccount and agent RBAC, so this folder adds nothing the chart owns (avoids the headlamp
+# dual-ownership trap). Sync-wave 1: after the chart, so the `jenkins` Service the route targets exists.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jenkins-resources
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mogambo-project/mogambo-platform.git
+    targetRevision: master
+    path: jenkins
+    directory:
+      include: '{route.yaml}'   # skip app/, values.yaml, README
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jenkins
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

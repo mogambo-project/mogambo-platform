@@ -114,6 +114,14 @@ Issues and auto-rotates certs for in-cluster webhooks, and keeps their CA bundle
 **OTel operator's admission webhook** (its self-signed auto-gen certs drifted under GitOps). Runs at
 **sync-wave -5** so it's ready before tools that request certs. → `app/chart.yaml`.
 
+### `jenkins/` — CI, in-cluster (Phase 1: controller only)
+The CI controller, run **inside the cluster** as a GitOps tool instead of the old `bootcamp/`
+Docker-Compose box. Installed from the official `jenkins` chart; reached through the shared gateway
+at `jenkins.localtest.me:8090`. The chart owns the controller, Service, PVC, SA and agent RBAC, so
+this folder adds only the route. Configured by **JCasC** (config-as-code), never by hand. Builds will
+run on **ephemeral, rootless-BuildKit** agent pods in later phases — no privileged Docker daemon.
+→ `app/chart.yaml` (chart + `values.yaml` via `$values`) + `app/resources.yaml` (the HTTPRoute).
+
 ## Onboarding a tool
 
 1. Add a folder `<tool>/` with its config.

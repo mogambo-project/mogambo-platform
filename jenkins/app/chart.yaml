@@ -1,0 +1,37 @@
+# Jenkins — the CI controller, run IN-CLUSTER as a GitOps platform tool (replacing the old
+# bootcamp/ Docker-Compose instance). Values come from jenkins/values.yaml in THIS repo via a
+# multi-source $values ref (one values file, no duplication). Sync-wave 0.
+#
+# The chart creates the controller, its Service, the PVC, the ServiceAccount AND the agent RBAC
+# (so the Kubernetes plugin can spawn build-agent pods) — so we deliberately do NOT re-declare any
+# of that here (that dual-ownership is the headlamp bug we already fixed). resources.yaml (wave 1)
+# adds only the HTTPRoute. Bump targetRevision + push to upgrade.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jenkins
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: default
+  sources:
+    - repoURL: https://charts.jenkins.io
+      chart: jenkins
+      targetRevision: 5.14.5
+      helm:
+        releaseName: jenkins
+        valueFiles:
+          - $values/jenkins/values.yaml
+    - repoURL: https://github.com/mogambo-project/mogambo-platform.git
+      targetRevision: master
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jenkins
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
