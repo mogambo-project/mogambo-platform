@@ -15,10 +15,19 @@ controller:
   serviceType: ClusterIP
   jenkinsUrl: "http://jenkins.localtest.me:8090/"   # correct links/redirects behind the gateway
 
-  # --- Phase 1 admin: the chart auto-generates a random password into the `jenkins` Secret.
-  #     Retrieve it to log in (see README). Replaced by a SOPS-backed credential in Phase 2. ---
+  # --- admin credentials: pinned to a Secret WE own, never chart-generated.
+  #
+  #     Why: the chart's generated password is NON-DETERMINISTIC — Helm rolls a fresh random value
+  #     on every render, and Argo CD re-renders on every sync. The result was a Secret whose
+  #     password changed on each reconcile while Jenkins' user database kept the first one, so the
+  #     documented "read the secret" password was always wrong (and Jenkins logged duplicate-admin
+  #     warnings). Random generation and GitOps reconciliation are fundamentally incompatible.
+  #
+  #     Phase 1 creates `jenkins-admin` as a one-time bootstrap Secret (see README);
+  #     Phase 2 replaces that with a SOPS-encrypted Secret committed to git. ---
   admin:
-    username: "admin"    # password left unset → chart generates a random one into the `jenkins` Secret
+    createSecret: false            # do NOT let Helm generate (non-deterministic under GitOps)
+    existingSecret: jenkins-admin  # keys: jenkins-admin-user / jenkins-admin-password
 
   # --- plugins: keep the chart's sensible defaults (kubernetes, workflow-aggregator, git,
   #     configuration-as-code, ...) and ADD the two we know we'll need next, via additionalPlugins

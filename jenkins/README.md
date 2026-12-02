@@ -23,16 +23,41 @@ RBAC, deliberately). Bump the chart in [`app/chart.yaml`](./app/chart.yaml) or e
 Prerequisite: the shared `mogambo` Gateway allow-lists this namespace — `jenkins` is in its
 `allowedRoutes.namespaces` selector (see [../gateway/gateway.yaml](../gateway/gateway.yaml)).
 
-## Log in (Phase 1)
+## Log in
 
-The chart generates a random admin password into the `jenkins` Secret. Get it:
+Credentials come from the **`jenkins-admin` Secret**, which we own — *not* from the chart's
+generator. Read them with:
 
 ```bash
-kubectl -n jenkins get secret jenkins -o jsonpath='{.data.jenkins-admin-password}' | base64 -d; echo
+kubectl -n jenkins get secret jenkins-admin -o jsonpath='{.data.jenkins-admin-password}' | base64 -d; echo
 ```
 
-Open **http://jenkins.localtest.me:8090/**, user `admin`, paste the password. (This seeded admin is
-replaced by a SOPS-backed credential in Phase 2.)
+Open **http://jenkins.localtest.me:8090/**, user `admin`, paste the password.
+
+To change the password, update the Secret and restart the controller:
+
+```bash
+kubectl -n jenkins create secret generic jenkins-admin \
+  --from-literal=jenkins-admin-user=admin \
+  --from-literal=jenkins-admin-password='<new-password>' \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n jenkins rollout restart statefulset/jenkins
+```
+
+> ### Why not let the chart generate the password?
+> Because **random generation and GitOps are incompatible.** The chart rolls a new random password
+> on every Helm render, and Argo CD re-renders on every sync — so the `jenkins` Secret's password
+> changed on each reconcile while Jenkins' user database kept the very first one. Every documented
+> "read the secret" password was therefore wrong, and Jenkins logged duplicate-`admin` warnings.
+> We set `controller.admin.createSecret: false` + `existingSecret: jenkins-admin` so the credential
+> is **stable and owned by us**.
+
+### Phase 1 bootstrap gap (closed in Phase 2)
+
+`jenkins-admin` is currently created **imperatively, once** (the command above) — so a brand-new
+cluster needs that one step, exactly like the SOPS age key does today. **Phase 2 closes this** by
+committing the credential SOPS-encrypted to git, so the Secret is reconciled like everything else.
+The `existingSecret` reference in `values.yaml` won't change when that happens.
 
 ## Config is code
 
