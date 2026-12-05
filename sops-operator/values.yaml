@@ -1,0 +1,31 @@
+# sops-secrets-operator — age wiring.
+#
+# The chart's first-class key support is GPG; there is no `age:` value. Age works through SOPS's
+# standard SOPS_AGE_KEY_FILE environment variable, so we mount the cluster's existing age key and
+# point the operator at it. This exact wiring was proven by a spike before being committed:
+# an encrypted SopsSecret became a real Secret in ~5 seconds.
+#
+# The `sops-age` Secret is the ONE bootstrap secret in this system — it cannot itself be encrypted
+# (nothing could decrypt it), so it is created out-of-band once per cluster. See README.md.
+
+extraEnv:
+  - name: SOPS_AGE_KEY_FILE
+    value: /etc/sops-age/keys.txt
+
+extraVolumes:
+  - name: sops-age
+    secret:
+      secretName: sops-age       # must exist in THIS namespace (bootstrap step)
+
+extraVolumeMounts:
+  - name: sops-age
+    mountPath: /etc/sops-age
+    readOnly: true
+
+# Tiny footprint — it only watches CRs and decrypts.
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 128Mi

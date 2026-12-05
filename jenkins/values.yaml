@@ -35,6 +35,11 @@ controller:
   additionalPlugins:
     - github
     - credentials-binding
+    - job-dsl              # lets JCasC declare the jobs below (config-as-code, not UI clicks)
+    # Exposes labelled Kubernetes Secrets as Jenkins credentials automatically. This is how the
+    # SopsSecret-created Secrets become usable credentials WITHOUT any secret value ever appearing
+    # in values.yaml or JCasC. The Jenkins credential ID == the Secret name.
+    - kubernetes-credentials-provider
 
   # --- JCasC: wired from day one. Phase 1 is just a banner declaring "managed by code"; Phase 2
   #     fills in the jobs + credentials (and may externalise these into a jenkins/jcasc/ folder). ---

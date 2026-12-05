@@ -1,0 +1,28 @@
+# Lets the Jenkins controller READ Secrets in its own namespace, which the
+# kubernetes-credentials-provider plugin needs to turn labelled Secrets into Jenkins credentials.
+# The chart's own Roles cover pods (agents) and configmaps (JCasC) but NOT secrets, and it defines
+# no secrets Role — so this is additive, not a duplicate (no dual-ownership like the headlamp case).
+# Scoped tight: read-only, secrets only, this namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-read-secrets
+  namespace: jenkins
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-read-secrets
+  namespace: jenkins
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-read-secrets
+subjects:
+  - kind: ServiceAccount
+    name: jenkins          # the chart's controller SA (release name)
+    namespace: jenkins

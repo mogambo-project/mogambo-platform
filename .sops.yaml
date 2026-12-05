@@ -1,0 +1,13 @@
+# SOPS rules for this repo. Every secret file (a SopsSecret CR, kept in a tool's secrets/ folder) is
+# encrypted to the cluster's age key — there is no such thing as a plaintext secret file committed here.
+#
+#   Encrypt / re-encrypt in place:   sops --encrypt --in-place <file>
+#   Decrypt to view (needs the key): sops --decrypt <file>
+#
+# Because of these rules you don't pass --age or --encrypted-regex by hand — sops reads them from here.
+# The age PRIVATE key lives only in the cluster (Secret `sops-age`), held by the sops-operator, which
+# decrypts these files into real Kubernetes Secrets. See sops-operator/README.md.
+creation_rules:
+  - path_regex: .*secret.*\.yaml          # any path containing "secret" (e.g. */secrets/*.yaml)
+    age: age1h0uudxtc5r02ux66jhmrq3m9kmxec88dege7zfrmqun8deyr5uhqmwqvls
+    encrypted_regex: '^(data|stringData)$' # SopsSecret: encrypt only the values; names/labels stay readable in git

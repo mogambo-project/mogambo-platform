@@ -122,6 +122,13 @@ this folder adds only the route. Configured by **JCasC** (config-as-code), never
 run on **ephemeral, rootless-BuildKit** agent pods in later phases — no privileged Docker daemon.
 → `app/chart.yaml` (chart + `values.yaml` via `$values`) + `app/resources.yaml` (the HTTPRoute).
 
+### `sops-operator/` — encrypted secrets from git
+Turns SOPS-encrypted `SopsSecret` CRs committed to git into real Kubernetes `Secret`s, decrypting
+them **inside the cluster**. Same shape as cert-manager: a CR goes in, a Secret comes out. Argo CD
+only ever applies the *encrypted* file — plaintext never passes through the repo-server or its Redis
+cache. This is what lets platform tools (Jenkins) hold credentials under GitOps. Runs at
+**sync-wave -4**, before anything that consumes a Secret. → `app/chart.yaml`.
+
 ## Onboarding a tool
 
 1. Add a folder `<tool>/` with its config.

@@ -1,0 +1,41 @@
+# sops-secrets-operator — turns SOPS-encrypted `SopsSecret` CRs committed to git into real
+# Kubernetes Secrets, decrypting them INSIDE the cluster.
+#
+# Why this and not "let Argo CD decrypt": decrypting during manifest generation makes Argo CD's
+# repo-server AND its Redis cache hold plaintext. Here Argo CD only ever applies the still-encrypted
+# CR; plaintext exists solely in the final Secret, which is what Kubernetes is built to protect.
+#
+# It is the same shape as cert-manager: a CR goes in (Certificate / SopsSecret), the operator does
+# the work, a Secret comes out.
+#
+# Sync-wave -4: after cert-manager (-5), before every tool that consumes a Secret (wave 0+).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sops-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  project: default
+  sources:
+    - repoURL: https://isindir.github.io/sops-secrets-operator/
+      chart: sops-secrets-operator
+      targetRevision: 0.30.2
+      helm:
+        releaseName: sops-secrets-operator
+        valueFiles:
+          - $values/sops-operator/values.yaml
+    - repoURL: https://github.com/mogambo-project/mogambo-platform.git
+      targetRevision: master
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: sops-operator
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true   # the SopsSecret CRD is large

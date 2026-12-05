@@ -1,6 +1,7 @@
-# Jenkins' own manifests: just the HTTPRoute. The chart already makes the controller, Service, PVC,
-# ServiceAccount and agent RBAC, so this folder adds nothing the chart owns (avoids the headlamp
-# dual-ownership trap). Sync-wave 1: after the chart, so the `jenkins` Service the route targets exists.
+# Jenkins' own manifests: the HTTPRoute + a read-secrets Role (so the credentials-provider can read
+# the SopsSecret-created Secrets). The chart already makes the controller, Service, PVC, SA and agent
+# RBAC, so we add only what it DOESN'T (no dual-ownership like the headlamp case).
+# Sync-wave 1: after the chart, so the `jenkins` Service + SA exist.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -15,7 +16,7 @@ spec:
     targetRevision: master
     path: jenkins
     directory:
-      include: '{route.yaml}'   # skip app/, values.yaml, README
+      include: '{route.yaml,rbac.yaml}'   # skip app/, values.yaml, secrets/, README
   destination:
     server: https://kubernetes.default.svc
     namespace: jenkins
