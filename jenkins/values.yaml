@@ -36,6 +36,7 @@ controller:
     - github
     - credentials-binding
     - job-dsl              # lets JCasC declare the jobs below (config-as-code, not UI clicks)
+    - github-branch-source # the GitHub Organization Folder — auto-discovers repos with a Jenkinsfile
     # Exposes labelled Kubernetes Secrets as Jenkins credentials automatically. This is how the
     # SopsSecret-created Secrets become usable credentials WITHOUT any secret value ever appearing
     # in values.yaml or JCasC. The Jenkins credential ID == the Secret name.
@@ -51,6 +52,45 @@ controller:
           systemMessage: >-
             mogambo CI — installed in-cluster and managed by Argo CD + JCasC.
             Do not configure by hand: edit jenkins/values.yaml in mogambo-platform and push.
+
+      # --- Auto-discovery of pipelines: a GitHub Organization Folder ------------------------------
+      # Scans the mogambo-project org and creates a multibranch pipeline for EVERY repo that has a
+      # Jenkinsfile — exactly what the old Jenkins did. No repo is named here; add a repo with a
+      # Jenkinsfile and it appears on the next scan (and mogambo-kubernetes, which has no root
+      # Jenkinsfile, is skipped automatically). Uses the github-userpass credential created from the
+      # SopsSecret. This is the GitOps analogue of the ApplicationSet discovering values-*/ folders.
+      mogambo-org: |
+        jobs:
+          - script: |
+              organizationFolder('mogambo-project') {
+                description('Auto-discovers every mogambo-project repo with a Jenkinsfile. Managed by JCasC — do not edit in the UI.')
+                organizations {
+                  github {
+                    repoOwner('mogambo-project')
+                    credentialsId('github-userpass')
+                    traits {
+                      gitHubBranchDiscovery {
+                        strategyId(1)
+                      }
+                    }
+                  }
+                }
+                projectFactories {
+                  workflowMultiBranchProjectFactory {
+                    scriptPath('Jenkinsfile')
+                  }
+                }
+                orphanedItemStrategy {
+                  discardOldItems {
+                    numToKeep(10)
+                  }
+                }
+                triggers {
+                  periodicFolderTrigger {
+                    interval('5m')
+                  }
+                }
+              }
 
 # --- persistence: keep build history + installed plugins across restarts ---
 persistence:
