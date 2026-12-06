@@ -46,6 +46,13 @@ controller:
   #     fills in the jobs + credentials (and may externalise these into a jenkins/jcasc/ folder). ---
   JCasC:
     defaultConfig: true
+    # Let anonymous users READ (view the dashboard/jobs/builds) so the landing page shows the
+    # console instead of a 403 "Authentication required" page. Logging in is still required to
+    # build, configure, or change anything. Safe here: the gateway is localhost-only and
+    # single-user. To lock it back down, set allowAnonymousRead: false.
+    authorizationStrategy: |-
+      loggedInUsersCanDoAnything:
+        allowAnonymousRead: true
     configScripts:
       mogambo-welcome: |
         jenkins:
