@@ -99,6 +99,54 @@ controller:
                 }
               }
 
+      # --- mogambo-tools: the SOPS utility jobs (encrypt / decrypt) --------------------------------
+      # A folder with two "Pipeline from SCM" jobs whose logic lives in mogambo-kubernetes/jenkins/
+      # pipelines/. They are NOT discovered by the org folder (mogambo-kubernetes has no root
+      # Jenkinsfile); they are declared explicitly here. redeploy-service is intentionally dropped
+      # (deploys are a git edit Argo CD reconciles, not a Jenkins action).
+      mogambo-tools: |
+        jobs:
+          - script: |
+              folder('mogambo-tools') {
+                description('SOPS secret utilities. Managed by JCasC — do not edit in the UI.')
+              }
+          - script: |
+              pipelineJob('mogambo-tools/sops-encrypt') {
+                description('Encrypt a Kubernetes Secret with SOPS (+ optional PR). Managed by JCasC.')
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote {
+                          url('https://github.com/mogambo-project/mogambo-kubernetes.git')
+                          credentials('github-userpass')
+                        }
+                        branch('master')
+                      }
+                    }
+                    scriptPath('jenkins/pipelines/sops-encrypt.Jenkinsfile')
+                  }
+                }
+              }
+          - script: |
+              pipelineJob('mogambo-tools/sops-decrypt') {
+                description('Decrypt a SOPS-encrypted file (age key mounted at runtime). Managed by JCasC.')
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote {
+                          url('https://github.com/mogambo-project/mogambo-kubernetes.git')
+                          credentials('github-userpass')
+                        }
+                        branch('master')
+                      }
+                    }
+                    scriptPath('jenkins/pipelines/sops-decrypt.Jenkinsfile')
+                  }
+                }
+              }
+
 # --- persistence: keep build history + installed plugins across restarts ---
 persistence:
   enabled: true
