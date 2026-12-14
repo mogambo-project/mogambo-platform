@@ -2,14 +2,17 @@
 # yet (ephemeral BuildKit agents + the job set come in later phases). The Kubernetes agent cloud is
 # left at the chart default so Phase 3 can use it without re-shaping anything here.
 controller:
-  # --- footprint: lean — this is the only always-on cost on a 12GB cluster ---
+  # --- footprint: 2Gi so the JVM gets a real heap. At 1Gi the JVM defaulted to a 256Mi heap
+  #     (MaxRAMPercentage 25%) and GC-thrashed -> the UI timed out in the browser. javaOpts below
+  #     lets the JVM use ~70% of the container (~1.4Gi heap). Nodes sit at ~20%, so there's headroom. ---
   resources:
     requests:
       cpu: 250m
-      memory: 512Mi
+      memory: 1Gi
     limits:
       cpu: "1"
-      memory: 1Gi
+      memory: 2Gi
+  javaOpts: "-XX:MaxRAMPercentage=70.0"
 
   # --- exposure: ClusterIP; the browser reaches Jenkins through the shared gateway (route.yaml) ---
   serviceType: ClusterIP
