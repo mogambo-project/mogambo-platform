@@ -26,8 +26,8 @@ controller:
   #     documented "read the secret" password was always wrong (and Jenkins logged duplicate-admin
   #     warnings). Random generation and GitOps reconciliation are fundamentally incompatible.
   #
-  #     Phase 1 creates `jenkins-admin` as a one-time bootstrap Secret (see README);
-  #     Phase 2 replaces that with a SOPS-encrypted Secret committed to git. ---
+  #     `jenkins-admin` is committed SOPS-encrypted at secrets/jenkins-admin.yaml (a SopsSecret the
+  #     operator decrypts), so it is reproducible from git — no imperative bootstrap. See README. ---
   admin:
     createSecret: false            # do NOT let Helm generate (non-deterministic under GitOps)
     existingSecret: jenkins-admin  # keys: jenkins-admin-user / jenkins-admin-password

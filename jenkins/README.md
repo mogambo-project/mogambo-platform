@@ -4,16 +4,17 @@ Jenkins runs **inside the cluster** as a platform tool, installed by Argo CD fro
 chart — replacing the old `bootcamp/` Docker-Compose instance. Reached through the shared Envoy
 Gateway at **http://jenkins.localtest.me:8090/**.
 
-> **Phase 1 (this commit): the _controller_ only** — GitOps-managed, reachable, **no builds yet**.
-> Credentials-as-code (SOPS), the job set, and ephemeral rootless-BuildKit build agents land in
-> later phases. CI still runs on the old bootcamp Jenkins until Phase 5 retires it.
+> **Fully migrated.** The controller, credentials-as-code (SOPS), the JCasC job set, and ephemeral
+> rootless-BuildKit build agents all run here now; the old bootcamp Jenkins is retired. CI is
+> entirely in-cluster.
 
 ## How it's deployed (GitOps — no scripts)
 
 | Application | What | Sync-wave |
 |---|---|---|
 | `jenkins` | the Helm chart (`jenkins` 5.14.5), namespace `jenkins`, values from [`values.yaml`](./values.yaml) | 0 |
-| `jenkins-resources` | the HTTPRoute (this folder) | 1 |
+| `jenkins-resources` | the HTTPRoute + read-secrets Role (this folder) | 1 |
+| `jenkins-secrets` | the SOPS-encrypted credentials under [`secrets/`](./secrets) — decrypted in-cluster by the sops-operator | 1 |
 
 The chart creates the controller, its Service, the PVC, the ServiceAccount **and** the RBAC the
 Kubernetes plugin needs to spawn agent pods — so this folder adds only the route (no duplicate
@@ -34,14 +35,13 @@ kubectl -n jenkins get secret jenkins-admin -o jsonpath='{.data.jenkins-admin-pa
 
 Open **http://jenkins.localtest.me:8090/**, user `admin`, paste the password.
 
-To change the password, update the Secret and restart the controller:
+To change the password, edit the **encrypted** Secret and push — Argo CD + the sops-operator
+reconcile it (no imperative `kubectl create`):
 
 ```bash
-kubectl -n jenkins create secret generic jenkins-admin \
-  --from-literal=jenkins-admin-user=admin \
-  --from-literal=jenkins-admin-password='<new-password>' \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n jenkins rollout restart statefulset/jenkins
+sops jenkins/secrets/jenkins-admin.yaml   # opens decrypted in $EDITOR, re-encrypts on save
+git commit -am "chore(jenkins): rotate admin password" && git push
+kubectl -n jenkins rollout restart statefulset/jenkins   # re-seed from the new Secret
 ```
 
 > ### Why not let the chart generate the password?
@@ -52,12 +52,29 @@ kubectl -n jenkins rollout restart statefulset/jenkins
 > We set `controller.admin.createSecret: false` + `existingSecret: jenkins-admin` so the credential
 > is **stable and owned by us**.
 
-### Phase 1 bootstrap gap (closed in Phase 2)
+### Reproducible from git
 
-`jenkins-admin` is currently created **imperatively, once** (the command above) — so a brand-new
-cluster needs that one step, exactly like the SOPS age key does today. **Phase 2 closes this** by
-committing the credential SOPS-encrypted to git, so the Secret is reconciled like everything else.
-The `existingSecret` reference in `values.yaml` won't change when that happens.
+`jenkins-admin` is **committed SOPS-encrypted** at [`secrets/jenkins-admin.yaml`](./secrets/jenkins-admin.yaml)
+(a `SopsSecret` the operator decrypts) — so a brand-new cluster re-creates the same admin login with
+no imperative step. Nothing here is hand-created any more **except the one key that can't be**:
+
+### The one bootstrap step a fresh cluster needs: the age key
+
+The age **private** key must not live in git (it's what decrypts everything), so it's the single
+secret you seed by hand on a new cluster — the sops-operator reads it to decrypt every `SopsSecret`,
+and the `sops-decrypt` job mounts it. Create it from the key file you already hold (the one whose
+public half is the recipient in [`../.sops.yaml`](../.sops.yaml)):
+
+```bash
+# the operator's copy (namespace sops-operator) — see ../sops-operator/README.md
+kubectl -n sops-operator create secret generic sops-age \
+  --from-file=keys.txt=$HOME/.config/sops/age/keys.txt
+# the jenkins copy the sops-decrypt pipeline mounts (namespace jenkins)
+kubectl -n jenkins create secret generic sops-age \
+  --from-file=keys.txt=$HOME/.config/sops/age/keys.txt
+```
+
+Everything else — admin login, GitHub + Docker Hub credentials, jobs, agents — reconciles from git.
 
 ## Config is code
 
@@ -67,5 +84,13 @@ don't click-configure (Argo CD self-heals it back).
 
 ## Footprint
 
-Lean by design (controller `512Mi`–`1Gi`, 8Gi PVC) — the only always-on cost. Build agents (later
-phases) are ephemeral pods that exist only during a build.
+Controller `1Gi`–`2Gi` (the JVM needs a real heap — at 1Gi it defaulted to a 256Mi heap and
+GC-thrashed; `javaOpts` lets it use ~70% of the container), 8Gi PVC — the only always-on cost.
+Build agents are ephemeral pods that exist only during a build.
+
+## Browser timeouts are a route setting, not a resource problem
+
+If the UI returns **`upstream request timeout`**, that's the **Envoy Gateway** cutting off a slow
+response — not Jenkins being under-resourced (it answers normal pages in ~2s). The fix lives in
+[`route.yaml`](./route.yaml): the HTTPRoute sets `timeouts.request` generously so large pages (long
+console logs, cold renders) aren't cut at Envoy's 15s default. Don't reach for more memory for this.

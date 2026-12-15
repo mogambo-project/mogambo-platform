@@ -21,6 +21,14 @@ spec:
         - path:
             type: PathPrefix
             value: /
+      # Envoy Gateway's DEFAULT request timeout is 15s. Jenkins answers normal pages fast (/login
+      # ~40ms, dashboard ~2s), but a big page — a long console log, a cold render right after a pod
+      # start, a GC pause — can take longer than 15s, and the gateway then returns "upstream request
+      # timeout" in the browser. THAT (not under-resourcing) is the real cause of the browser
+      # timeouts. Give Jenkins a generous window so large/streaming pages aren't cut off.
+      timeouts:
+        request: "300s"
+        backendRequest: "300s"
       backendRefs:
         - name: jenkins
           port: 8080
